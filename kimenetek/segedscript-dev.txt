@@ -1,0 +1,160 @@
+
+$ az group list -o table
+Name                     Location       Status
+-----------------------  -------------  ---------
+course-baseline          westeurope     Succeeded
+NetworkWatcherRG         swedencentral  Succeeded
+project-x-sbx-aks        swedencentral  Succeeded
+project-x-sbx-dns        swedencentral  Succeeded
+project-x-sbx-aks-nodes  swedencentral  Succeeded
+project-x-dev-aks        swedencentral  Succeeded
+project-x-dev-dns        swedencentral  Succeeded
+project-x-dev-aks-nodes  swedencentral  Succeeded
+
+$ az aks list -o table
+WARNING: The behavior of this command has been altered by the following extension: aks-preview
+Name           Location       ResourceGroup      KubernetesVersion    CurrentKubernetesVersion    ProvisioningState    Fqdn
+-------------  -------------  -----------------  -------------------  --------------------------  -------------------  --------------------------------------------------
+project-x-sbx  swedencentral  project-x-sbx-aks  1.36                 1.36.6                      Succeeded            project-x-sbx-ak7sy2d1.hcp.swedencentral.azmk8s.io
+project-x-dev  swedencentral  project-x-dev-aks  1.36                 1.36.6                      Succeeded            project-x-dev-0c2gn902.hcp.swedencentral.azmk8s.io
+
+$ az network vnet list --resource-group project-x-dev-aks-nodes -o table
+Name               ResourceGroup            Location       NumSubnets    Prefixes       DnsServers    DDOSProtection    VMProtection
+-----------------  -----------------------  -------------  ------------  -------------  ------------  ----------------  --------------
+aks-vnet-14729447  project-x-dev-aks-nodes  swedencentral  3             10.224.0.0/12                False
+
+$ az network dns zone list -o table
+Location    MaxNumberOfRecordSets    Name                                    NumberOfRecordSets    ResourceGroup      ZoneType
+----------  -----------------------  --------------------------------------  --------------------  -----------------  ----------
+global      10000                    glitch739.az.cubix-pe.hu                4                     course-baseline    Public
+global      10000                    project-x.dev.glitch739.az.cubix-pe.hu  4                     project-x-dev-dns  Public
+global      10000                    project-x.sbx.glitch739.az.cubix-pe.hu  4                     project-x-sbx-dns  Public
+
+$ az network dns record-set list --resource-group project-x-dev-dns --zone-name project-x.dev.glitch739.az.cubix-pe.hu -o table
+TTL     Fqdn                                              Name      ProvisioningState    ResourceGroup
+------  ------------------------------------------------  --------  -------------------  -----------------
+172800  project-x.dev.glitch739.az.cubix-pe.hu.           @         Succeeded            project-x-dev-dns
+3600    project-x.dev.glitch739.az.cubix-pe.hu.           @         Succeeded            project-x-dev-dns
+300     a-colors.project-x.dev.glitch739.az.cubix-pe.hu.  a-colors  Succeeded            project-x-dev-dns
+300     colors.project-x.dev.glitch739.az.cubix-pe.hu.    colors    Succeeded            project-x-dev-dns
+
+$ kubectl --context project-x-dev get -A pods,ingress,ClusterIssuer,secrets,namespace
+NAMESPACE            NAME                                                      READY   STATUS    RESTARTS   AGE
+cert-manager         pod/cert-manager-55bb6b47cf-x86r6                         1/1     Running   0          77s
+cert-manager         pod/cert-manager-cainjector-7c84589448-j7fj9              1/1     Running   0          77s
+cert-manager         pod/cert-manager-webhook-7949787cd9-bnkw9                 1/1     Running   0          77s
+colors               pod/colors-colors-demo-app-5ffff85675-6hhh8               1/1     Running   0          43s
+external-dns         pod/external-dns-6565cdf684-7k9hp                         1/1     Running   0          104s
+ingress-controller   pod/traefik-5459f6f97f-4dpdb                              1/1     Running   0          2m1s
+kube-system          pod/azure-cns-pjcgv                                       2/2     Running   0          8m8s
+kube-system          pod/azure-ip-masq-agent-hk46r                             1/1     Running   0          8m8s
+kube-system          pod/azure-wi-webhook-controller-manager-b4776f6f6-jvnbl   1/1     Running   0          8m31s
+kube-system          pod/azure-wi-webhook-controller-manager-b4776f6f6-wzql5   1/1     Running   0          8m31s
+kube-system          pod/cloud-node-manager-mmx7p                              1/1     Running   0          8m8s
+kube-system          pod/coredns-5bf45f87d-g8xvw                               1/1     Running   0          7m19s
+kube-system          pod/coredns-5bf45f87d-n29qx                               1/1     Running   0          8m31s
+kube-system          pod/coredns-autoscaler-7467554f77-vgjc5                   1/1     Running   0          8m31s
+kube-system          pod/csi-azuredisk-node-8x544                              3/3     Running   0          8m8s
+kube-system          pod/csi-azurefile-node-7w7gs                              4/4     Running   0          8m8s
+kube-system          pod/konnectivity-agent-549658645d-d8jb7                   1/1     Running   0          7m20s
+kube-system          pod/konnectivity-agent-549658645d-xs8x2                   1/1     Running   0          8m28s
+kube-system          pod/konnectivity-agent-autoscaler-55f64d9857-lpvfk        1/1     Running   0          8m28s
+kube-system          pod/kube-proxy-f9wt6                                      1/1     Running   0          8m8s
+kube-system          pod/metrics-server-665ddcfb9-2j2nc                        2/2     Running   0          7m15s
+kube-system          pod/metrics-server-665ddcfb9-542hw                        2/2     Running   0          7m15s
+
+NAMESPACE   NAME                                               CLASS     HOSTS                                           ADDRESS           PORTS     AGE
+colors      ingress.networking.k8s.io/colors-colors-demo-app   traefik   colors.project-x.dev.glitch739.az.cubix-pe.hu   135.116.221.148   80, 443   44s
+
+NAMESPACE   NAME                                        READY   AGE
+            clusterissuer.cert-manager.io/letsencrypt   True    50s
+
+NAMESPACE            NAME                                                            TYPE                            DATA   AGE
+cert-manager         secret/cert-manager-webhook-ca                                  Opaque                          3      74s
+cert-manager         secret/letsencrypt-account-key                                  Opaque                          1      51s
+cert-manager         secret/sh.helm.release.v1.cert-manager.v1                       helm.sh/release.v1              1      83s
+colors               secret/blue-tls                                                 kubernetes.io/tls               2      15s
+colors               secret/sh.helm.release.v1.colors.v1                             helm.sh/release.v1              1      46s
+external-dns         secret/external-dns-azure                                       Opaque                          1      111s
+external-dns         secret/sh.helm.release.v1.external-dns.v1                       helm.sh/release.v1              1      108s
+ingress-controller   secret/sh.helm.release.v1.traefik.v1                            helm.sh/release.v1              1      2m8s
+kube-system          secret/azure-wi-webhook-server-cert                             Opaque                          3      8m56s
+kube-system          secret/bootstrap-token-kdvacw                                   bootstrap.kubernetes.io/token   4      8m24s
+kube-system          secret/konnectivity-certs                                       Opaque                          3      8m30s
+kube-system          secret/sh.helm.release.v1.aks-managed-overlay-upgrade-data.v5   helm.sh/release.v1              1      3m32s
+kube-system          secret/sh.helm.release.v1.aks-managed-overlay-upgrade-data.v6   helm.sh/release.v1              1      94s
+kube-system          secret/sh.helm.release.v1.aks-managed-workload-identity.v4      helm.sh/release.v1              1      3m1s
+kube-system          secret/sh.helm.release.v1.aks-managed-workload-identity.v5      helm.sh/release.v1              1      56s
+
+NAMESPACE   NAME                           STATUS   AGE
+            namespace/cert-manager         Active   84s
+            namespace/colors               Active   46s
+            namespace/default              Active   9m20s
+            namespace/external-dns         Active   113s
+            namespace/ingress-controller   Active   2m9s
+            namespace/kube-node-lease      Active   9m20s
+            namespace/kube-public          Active   9m20s
+            namespace/kube-system          Active   9m20s
+
+$ az identity list -o table
+ClientId                              IsolationScope    Location       Name                       PrincipalId                           ResourceGroup            TenantId
+------------------------------------  ----------------  -------------  -------------------------  ------------------------------------  -----------------------  ------------------------------------
+cc8ff5e2-1969-41c9-a1ff-1efe7d693bef  None              swedencentral  project-x-sbx-externaldns  8702311c-cf60-4b34-b0a6-eff51af6136f  project-x-sbx-aks        94e960cc-b395-462d-9e12-92ba6eb921eb
+39fd130d-487f-40c5-8885-97e2159d4446  None              swedencentral  project-x-sbx-agentpool    154e75f6-9919-419e-a005-e5474f66e79b  project-x-sbx-aks-nodes  94e960cc-b395-462d-9e12-92ba6eb921eb
+7b6d3a83-a5a5-4337-ae4e-08e0985e0e49  None              swedencentral  project-x-dev-externaldns  ee172c80-6e72-40ee-95f7-beb223d00314  project-x-dev-aks        94e960cc-b395-462d-9e12-92ba6eb921eb
+41395e01-99a2-4be3-8ee2-fd82348c5649  None              swedencentral  project-x-dev-agentpool    1f157e83-a8a4-4c5a-91f3-351013cc7845  project-x-dev-aks-nodes  94e960cc-b395-462d-9e12-92ba6eb921eb
+
+$ az identity federated-credential list --resource-group project-x-dev-aks --identity-name project-x-dev-externaldns -o table
+Issuer                                                                                                                   Name          ResourceGroup      Subject
+-----------------------------------------------------------------------------------------------------------------------  ------------  -----------------  -----------------------------------------------
+https://swedencentral.oic.prod-aks.azure.com/94e960cc-b395-462d-9e12-92ba6eb921eb/146237c4-84ef-423f-97bd-e31c43ef9e7f/  external-dns  project-x-dev-aks  system:serviceaccount:external-dns:external-dns
+
+$ az ad group list -o table
+CreatedDateTime       Description                                  DisplayName                    IsAssignableToRole    MailEnabled    MailNickname    RenewedDateTime       SecurityEnabled    SecurityIdentifier
+--------------------  -------------------------------------------  -----------------------------  --------------------  -------------  --------------  --------------------  -----------------  ----------------------------------------------------
+2026-12-13T19:15:39Z  project-x-sbx AKS klaszter platformadminjai  project-x-sbx-platform-admins  False                 False          ba4f4356-d      2026-12-13T19:15:39Z  True               S-1-12-1-1433960691-1171736113-687105463-4200703431
+2026-12-13T19:30:36Z  project-x-dev AKS klaszter platformadminjai  project-x-dev-platform-admins  False                 False          2df8e09b-5      2026-12-13T19:30:36Z  True               S-1-12-1-3659649648-1155199841-1142940568-2106051243
+
+$ az role assignment list --all -o table
+Principal                                                               Role                                         Scope
+----------------------------------------------------------------------  -------------------------------------------  ----------------------------------------------------------------------------------------------------------------------------------------------------------------
+szilagyi.gabor739_gmail.com#EXT#@szilagyigabor739gmail.onmicrosoft.com  Owner                                        /subscriptions/a1e1352b-ea57-434e-8d3f-d8f9949664c5
+szilagyi.gabor739_gmail.com#EXT#@szilagyigabor739gmail.onmicrosoft.com  Storage Blob Data Contributor                /subscriptions/a1e1352b-ea57-434e-8d3f-d8f9949664c5/resourceGroups/course-baseline/providers/Microsoft.Storage/storageAccounts/platencbglitch739
+08dfff66-2f36-4cab-bf7e-e0a34af0473c                                    Contributor                                  /subscriptions/a1e1352b-ea57-434e-8d3f-d8f9949664c5/resourceGroups/project-x-sbx-aks-nodes
+cc8ff5e2-1969-41c9-a1ff-1efe7d693bef                                    Reader                                       /subscriptions/a1e1352b-ea57-434e-8d3f-d8f9949664c5/resourceGroups/project-x-sbx-dns
+cc8ff5e2-1969-41c9-a1ff-1efe7d693bef                                    DNS Zone Contributor                         /subscriptions/a1e1352b-ea57-434e-8d3f-d8f9949664c5/resourceGroups/project-x-sbx-dns/providers/Microsoft.Network/dnsZones/project-x.sbx.glitch739.az.cubix-pe.hu
+project-x-sbx-platform-admins                                           Azure Kubernetes Service RBAC Cluster Admin  /subscriptions/a1e1352b-ea57-434e-8d3f-d8f9949664c5/resourceGroups/project-x-sbx-aks/providers/Microsoft.ContainerService/managedClusters/project-x-sbx
+project-x-sbx-platform-admins                                           Azure Kubernetes Service Cluster User Role   /subscriptions/a1e1352b-ea57-434e-8d3f-d8f9949664c5/resourceGroups/project-x-sbx-aks/providers/Microsoft.ContainerService/managedClusters/project-x-sbx
+192f3565-f2e0-4290-9f5d-ab58973e8f5e                                    Contributor                                  /subscriptions/a1e1352b-ea57-434e-8d3f-d8f9949664c5/resourceGroups/project-x-dev-aks-nodes
+7b6d3a83-a5a5-4337-ae4e-08e0985e0e49                                    Reader                                       /subscriptions/a1e1352b-ea57-434e-8d3f-d8f9949664c5/resourceGroups/project-x-dev-dns
+7b6d3a83-a5a5-4337-ae4e-08e0985e0e49                                    DNS Zone Contributor                         /subscriptions/a1e1352b-ea57-434e-8d3f-d8f9949664c5/resourceGroups/project-x-dev-dns/providers/Microsoft.Network/dnsZones/project-x.dev.glitch739.az.cubix-pe.hu
+project-x-dev-platform-admins                                           Azure Kubernetes Service RBAC Cluster Admin  /subscriptions/a1e1352b-ea57-434e-8d3f-d8f9949664c5/resourceGroups/project-x-dev-aks/providers/Microsoft.ContainerService/managedClusters/project-x-dev
+project-x-dev-platform-admins                                           Azure Kubernetes Service Cluster User Role   /subscriptions/a1e1352b-ea57-434e-8d3f-d8f9949664c5/resourceGroups/project-x-dev-aks/providers/Microsoft.ContainerService/managedClusters/project-x-dev
+
+$ terraform -chdir=/Users/geladmin/projects/cubix-platform-engineering/terraform state list
+data.azurerm_client_config.current
+data.azurerm_dns_zone.parent
+azuread_group.platform_admins
+azuread_group_member.platform_admins["851a3167-429a-4b72-8cb4-a4118ce1f37f"]
+azurerm_dns_ns_record.delegation
+azurerm_dns_zone.env
+azurerm_federated_identity_credential.external_dns
+azurerm_kubernetes_cluster.aks
+azurerm_resource_group.aks
+azurerm_resource_group.dns
+azurerm_role_assignment.external_dns_rg_reader
+azurerm_role_assignment.external_dns_zone_contributor
+azurerm_role_assignment.kube_admin
+azurerm_role_assignment.kube_user
+azurerm_user_assigned_identity.external_dns
+local_file.external_dns_azure_json
+local_file.external_dns_values
+
+$ curl -sSI https://colors.project-x.dev.glitch739.az.cubix-pe.hu
+HTTP/2 200 
+accept-ranges: bytes
+content-type: text/html; charset=utf-8
+date: Sun, 13 Dec 2026 19:42:05 GMT
+last-modified: Sat, 11 Dec 2021 00:39:55 GMT
+content-length: 1395
+

@@ -1,0 +1,11 @@
+# Terraform munkakönyvtár és ideiglenes fájlok
+.terraform/
+*.tfplan
+*.tfstate.backup
+crash.log
+
+# Az élő state az Azure Storage backendben van. A repóba csak az
+# envs/<env>/state/ alatti pillanatkép kerül (az nincs kizárva).
+
+# A Terraform által generált, gépspecifikus Helm-fájlok
+k8s/generated/
