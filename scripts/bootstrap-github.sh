@@ -8,7 +8,8 @@
 #   - a federated credentialöket a main ágra és a pull requestekre (titok nélkül)
 #   - az Azure-jogokat: Owner az előfizetésen, Storage Blob Data Contributor a state-en
 #   - az Entra ID szerepköröket: Groups Administrator (a Terraform csoportot hoz
-#     létre), Directory Readers (felhasználók és csoportok olvasása)
+#     létre), Directory Readers (felhasználók és csoportok olvasása),
+#     Application Developer (az Argo CD belépéséhez app registrationt hoz létre)
 #   - a repó secretjeit: AZURE_CLIENT_ID, AZURE_TENANT_ID, AZURE_SUBSCRIPTION_ID
 #
 # A saját felhasználómmal futtatom (az login + gh auth login).
@@ -24,6 +25,7 @@ BRANCH=${BRANCH:-main}
 
 ROLE_GROUPS_ADMIN=fdd7a751-b60b-444a-984c-02652fe8fa1c
 ROLE_DIRECTORY_READERS=88d8e3e3-8f55-4a1e-953a-9b9898b8876b
+ROLE_APPLICATION_DEVELOPER=cf1c38e5-3621-4004-a7cb-879624dced7c
 
 step() { printf '\n==> %s\n' "$1"; }
 retry() { for i in 1 2 3 4 5 6; do "$@" && return 0; echo "  újra ($i/6)..."; sleep 20; done; return 1; }
@@ -95,6 +97,7 @@ directory_role() {
 }
 directory_role "$ROLE_GROUPS_ADMIN" "Groups Administrator"
 directory_role "$ROLE_DIRECTORY_READERS" "Directory Readers"
+directory_role "$ROLE_APPLICATION_DEVELOPER" "Application Developer"
 
 step "GitHub secretek ($REPO)"
 gh secret set AZURE_CLIENT_ID -R "$REPO" -b "$CLIENT_ID"

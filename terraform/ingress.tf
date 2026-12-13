@@ -1,15 +1,18 @@
-# Ingress controller: Traefik. A tananyagban szereplő helm parancsot írtam át
-# Terraformra.
+# Ingress controller: Traefik, Argo CD Applicationként (platform projekt).
+# A values ugyanaz, mint a 4. héten, csak most az Argo CD telepíti.
 
-resource "helm_release" "traefik" {
+module "app_traefik" {
+  source = "./modules/argocd-app"
+
   name             = "traefik"
-  repository       = "https://traefik.github.io/charts"
-  chart            = "traefik"
-  version          = "41.2.0"
+  argocd_namespace = local.argocd_namespace
+  project          = local.argocd_project_platform
   namespace        = "ingress-controller"
-  create_namespace = true
+  repo_url         = "https://traefik.github.io/charts"
+  chart            = "traefik"
+  target_revision  = "41.2.0"
 
-  values = [yamlencode({
+  values = {
     service = {
       annotations = {
         # Az Azure Load Balancer ezen az útvonalon nézi, él-e a Traefik.
@@ -34,7 +37,10 @@ resource "helm_release" "traefik" {
       # Az Ingress státuszába a LoadBalancer IP-je kerül, ebből dolgozik az ExternalDNS.
       kubernetesIngress = { publishedService = { enabled = true } }
     }
-  })]
+  }
 
-  depends_on = [time_sleep.rbac_propagation]
+  # A Traefik CRD-i túl nagyok a kliensoldali applyhoz (annotáció méretkorlát).
+  sync_options = ["ServerSideApply=true"]
+
+  depends_on = [helm_release.argocd, helm_release.argocd_projects]
 }

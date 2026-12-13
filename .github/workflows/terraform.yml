@@ -1,7 +1,8 @@
 # Terraform pipeline
 #
 # - pull request a main felé: fmt, validate és plan minden környezetre
-# - merge a mainre: ugyanez, majd apply pontosan a jóváhagyott plannel
+# - merge a mainre: ugyanez, majd apply pontosan a jóváhagyott plannel, végül
+#   ellenőrzés: minden Argo CD app Synced és Healthy, a végpontok élnek
 #
 # A környezetek az envs/*.tfvars fájlok, mindegyik egy Terraform workspace.
 # Új környezetet úgy igénylek, hogy pull requestben felveszek egy új tfvars fájlt.
@@ -194,3 +195,32 @@ jobs:
             terraform output
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      # Az apply csak az Application leírókat hozza létre, a telepítést az
+      # Argo CD végzi. Itt ellenőrzöm, hogy minden app Synced és Healthy lett,
+      # és hogy a végpontok tényleg válaszolnak HTTPS-en, érvényes tanúsítvánnyal.
+      - name: Argo CD appok ellenőrzése
+        run: |
+          az aks get-credentials -g "$(terraform output -raw aks_resource_group)" \
+            -n "$(terraform output -raw aks_name)" --overwrite-existing
+          kubelogin convert-kubeconfig -l azurecli
+
+          kubectl -n argocd wait applications.argoproj.io --all \
+            --for=jsonpath='{.status.sync.status}'=Synced --timeout=15m
+          kubectl -n argocd wait applications.argoproj.io --all \
+            --for=jsonpath='{.status.health.status}'=Healthy --timeout=15m
+
+          {
+            echo "## Argo CD – ${{ matrix.env }}"
+            echo '```'
+            kubectl -n argocd get applications.argoproj.io
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: HTTPS végpontok ellenőrzése
+        run: |
+          # Új környezetnél a DNS-rekord és a tanúsítvány pár perc alatt készül el.
+          for url in $(terraform output -json | jq -r '.argocd_url.value, (.app_url.value // empty)'); do
+            curl -fsS -o /dev/null --retry 40 --retry-delay 15 --retry-all-errors \
+              -w "%{http_code} $url\n" "$url" | tee -a "$GITHUB_STEP_SUMMARY"
+          done

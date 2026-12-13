@@ -38,17 +38,20 @@ resource "azurerm_role_assignment" "external_dns_rg_reader" {
   principal_type       = "ServicePrincipal"
 }
 
-# Az előző héten ezt a values fájlt a Terraform írta ki, és kézzel telepítettem.
-# Most minden érték közvetlenül a Terraform-erőforrásokból jön.
-resource "helm_release" "external_dns" {
-  name             = "external-dns"
-  repository       = "https://kubernetes-sigs.github.io/external-dns/"
-  chart            = "external-dns"
-  version          = "1.24.0"
-  namespace        = local.external_dns_namespace
-  create_namespace = true
+# Maga az ExternalDNS Argo CD Applicationként (platform projekt). Minden érték
+# közvetlenül a Terraform-erőforrásokból jön, mint a 4. héten.
+module "app_external_dns" {
+  source = "./modules/argocd-app"
 
-  values = [yamlencode({
+  name             = "external-dns"
+  argocd_namespace = local.argocd_namespace
+  project          = local.argocd_project_platform
+  namespace        = local.external_dns_namespace
+  repo_url         = "https://kubernetes-sigs.github.io/external-dns/"
+  chart            = "external-dns"
+  target_revision  = "1.24.0"
+
+  values = {
     provider = { name = "azure" }
     serviceAccount = {
       name        = local.external_dns_service_account
@@ -72,10 +75,11 @@ resource "helm_release" "external_dns" {
     domainFilters = [azurerm_dns_zone.env.name]
     txtOwnerId    = local.resource_basename
     policy        = "sync"
-  })]
+  }
 
   depends_on = [
-    time_sleep.rbac_propagation,
+    helm_release.argocd,
+    helm_release.argocd_projects,
     azurerm_federated_identity_credential.external_dns,
     azurerm_role_assignment.external_dns_zone_contributor,
     azurerm_role_assignment.external_dns_rg_reader,
