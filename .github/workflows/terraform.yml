@@ -46,6 +46,11 @@ jobs:
     name: Plan (${{ matrix.env }})
     needs: environments
     runs-on: ubuntu-latest
+    # Egy környezet state-jét egyszerre csak egy futás érje el, különben a
+    # state lock ütközik (pl. egy PR-plan és a mainen futó pipeline között).
+    concurrency:
+      group: terraform-${{ matrix.env }}
+      cancel-in-progress: false
     strategy:
       fail-fast: false
       matrix:
