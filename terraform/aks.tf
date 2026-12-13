@@ -41,6 +41,14 @@ resource "azurerm_kubernetes_cluster" "aks" {
     name       = "system"
     node_count = var.node_count
     vm_size    = var.node_vm_size
+
+    # Az Azure ezeket az alapértékeket állítja be. Ha nem rögzítem őket,
+    # minden plan eltérést mutatna.
+    upgrade_settings {
+      max_surge                     = "10%"
+      drain_timeout_in_minutes      = 0
+      node_soak_duration_in_minutes = 0
+    }
   }
 
   identity {
