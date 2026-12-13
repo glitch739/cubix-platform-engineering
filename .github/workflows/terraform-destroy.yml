@@ -69,13 +69,9 @@ jobs:
       - name: terraform workspace
         run: terraform workspace select ${{ inputs.env }}
 
-      # Először az alkalmazást veszem le, hogy az ExternalDNS kitakarítsa a
-      # rekordjait, utána bontom le a többit.
-      - name: Alkalmazás eltávolítása
-        run: |
-          terraform apply -auto-approve -lock-timeout=10m \
-            -var-file=../envs/${{ inputs.env }}.tfvars -var demo_app_enabled=false
-          sleep 90
-
+      # A sorrendet a Terraform függőségei adják: először a colors app törlődik
+      # (az ExternalDNS közben kitakarítja a rekordját), utána a platform appok,
+      # a projektek, végül az Argo CD és az Azure-erőforrások. Az Applicationök
+      # finalizere miatt az Argo CD a telepített erőforrásokat is törli.
       - name: terraform destroy
         run: terraform destroy -auto-approve -lock-timeout=10m -var-file=../envs/${{ inputs.env }}.tfvars

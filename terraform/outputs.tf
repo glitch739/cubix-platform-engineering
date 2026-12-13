@@ -36,6 +36,15 @@ output "external_dns_client_id" {
   value = azurerm_user_assigned_identity.external_dns.client_id
 }
 
+output "argocd_url" {
+  value = "https://${local.argocd_hostname}"
+}
+
+output "argocd_entra_app_client_id" {
+  value = azuread_application.argocd.client_id
+}
+
+# Ha a demo app ki van kapcsolva, nincs mit ellenőrizni.
 output "app_url" {
-  value = "https://colors.${azurerm_dns_zone.env.name}"
+  value = var.demo_app_enabled ? "https://colors.${azurerm_dns_zone.env.name}" : null
 }

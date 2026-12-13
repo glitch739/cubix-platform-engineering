@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Segédscript: az oktatói segédscript (segedscript/3-iac-7-homework.sh) parancsai,
+# Segédscript: az oktatói segédscript (segedscript/5-argocd-basics-5-homework.sh) parancsai,
 # egy környezetre paraméterezve. A végére betettem egy curl hívást is, és minden
 # parancs előtt kiírom magát a parancsot, hogy a kimenetben látsszon, mi mit adott.
 #
@@ -28,7 +28,7 @@ run az network dns zone list -o table
 run az network dns record-set list --resource-group "$NAME-dns" --zone-name "$ZONE" -o table
 
 # Kubernetesen belüli erőforrások listája és státusza
-run kubectl --context "$NAME" get -A pods,ingress,ClusterIssuer,secrets,namespace
+run kubectl --context "$NAME" get -A pods,ingress,ClusterIssuer,secrets,namespace,apps,appprojects,appsets
 
 # Managed identity és federated credential
 run az identity list -o table
@@ -37,6 +37,7 @@ run az identity federated-credential list --resource-group "$NAME-aks" --identit
 # Group and role assignment
 run az ad group list -o table
 run az role assignment list --all -o table
+run az ad sp list -o table
 
 # Terraform
 run terraform -chdir="$ROOT/terraform" workspace list
@@ -44,3 +45,4 @@ run terraform -chdir="$ROOT/terraform" state list
 
 # Elérés
 run curl -sSI "https://colors.$ZONE"
+run curl -sSI "https://argocd.$ZONE"

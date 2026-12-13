@@ -12,32 +12,60 @@ variable "acme_server" {
   default     = "https://acme-v02.api.letsencrypt.org/directory"
 }
 
-resource "helm_release" "cert_manager" {
+# cert-manager Argo CD Applicationként (platform projekt).
+module "app_cert_manager" {
+  source = "./modules/argocd-app"
+
   name             = "cert-manager"
-  repository       = "https://charts.jetstack.io"
-  chart            = "cert-manager"
-  version          = "v1.21.3"
+  argocd_namespace = local.argocd_namespace
+  project          = local.argocd_project_platform
   namespace        = "cert-manager"
-  create_namespace = true
+  repo_url         = "https://charts.jetstack.io"
+  chart            = "cert-manager"
+  target_revision  = "v1.21.3"
 
-  values = [yamlencode({
+  values = {
     crds = { enabled = true }
-  })]
+  }
 
-  depends_on = [time_sleep.rbac_propagation]
+  sync_options = ["ServerSideApply=true", "RespectIgnoreDifferences=true"]
+
+  # A webhookok namespaceSelectorát az AKS utólag kiegészíti (admissions
+  # enforcer). Ez nem valódi eltérés, nélküle az app folyamatosan OutOfSync
+  # lenne, a selfHeal pedig folyton visszaírná.
+  ignore_differences = [
+    {
+      group        = "admissionregistration.k8s.io"
+      kind         = "ValidatingWebhookConfiguration"
+      name         = "cert-manager-webhook"
+      jsonPointers = ["/webhooks/0/namespaceSelector/matchExpressions"]
+    },
+    {
+      group        = "admissionregistration.k8s.io"
+      kind         = "MutatingWebhookConfiguration"
+      name         = "cert-manager-webhook"
+      jsonPointers = ["/webhooks/0/namespaceSelector"]
+    },
+  ]
+
+  depends_on = [helm_release.argocd, helm_release.argocd_projects]
 }
 
-# A ClusterIssuer sima Kubernetes-erőforrás, nem chart. A tananyagban mutatott
-# trükkel a bedag/raw charton keresztül telepítem, így nem kell külön
-# kubernetes provider.
-resource "helm_release" "cluster_issuer" {
-  name       = "cluster-issuer"
-  repository = "https://bedag.github.io/helm-charts"
-  chart      = "raw"
-  version    = "2.0.2"
-  namespace  = "cert-manager"
+# A ClusterIssuer sima Kubernetes-erőforrás, nem chart, ezért a bedag/raw
+# chart viszi be, most már az Argo CD-n keresztül. A CRD-jét a cert-manager
+# hozza: amíg az nincs kész, a sync hibát ad, és az Argo CD újrapróbálja.
+module "app_cluster_issuer" {
+  source = "./modules/argocd-app"
 
-  values = [yamlencode({
+  name             = "cluster-issuer"
+  argocd_namespace = local.argocd_namespace
+  project          = local.argocd_project_platform
+  namespace        = "cert-manager"
+  repo_url         = "https://bedag.github.io/helm-charts"
+  chart            = "raw"
+  target_revision  = "2.0.2"
+
+  values = {
     resources = [{
       apiVersion = "cert-manager.io/v1"
       kind       = "ClusterIssuer"
@@ -53,8 +81,13 @@ resource "helm_release" "cluster_issuer" {
         }
       }
     }]
-  })]
+  }
 
-  # A ClusterIssuer CRD-jét a cert-manager hozza.
-  depends_on = [helm_release.cert_manager]
+  sync_options = ["SkipDryRunOnMissingResource=true"]
+
+  depends_on = [
+    helm_release.argocd,
+    helm_release.argocd_projects,
+    module.app_cert_manager,
+  ]
 }
