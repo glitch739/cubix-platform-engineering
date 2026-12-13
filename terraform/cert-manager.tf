@@ -26,6 +26,10 @@ module "app_cert_manager" {
 
   values = {
     crds = { enabled = true }
+    # A chart a leader election Role-jait alapból a kube-system-be teszi, a
+    # platform projekt viszont oda nem telepíthet. A saját namespace-ében is
+    # ugyanúgy működik, így a kube-system-hez nem kell jogot adnom.
+    global = { leaderElection = { namespace = "cert-manager" } }
   }
 
   sync_options = ["ServerSideApply=true", "RespectIgnoreDifferences=true"]
