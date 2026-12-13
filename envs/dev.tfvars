@@ -4,7 +4,7 @@
 
 project_name = "project-x"
 env_name     = "dev"
-expires      = "2027-03-31"
+expires      = "2027-06-30"
 
 # Platformadminok (a Terraformot futtató identitás automatikusan tag)
 additional_platform_admin_object_ids = [
