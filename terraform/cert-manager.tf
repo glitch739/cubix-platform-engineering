@@ -85,5 +85,9 @@ module "app_cluster_issuer" {
 
   sync_options = ["SkipDryRunOnMissingResource=true"]
 
-  depends_on = [module.app_cert_manager]
+  depends_on = [
+    helm_release.argocd,
+    helm_release.argocd_projects,
+    module.app_cert_manager,
+  ]
 }

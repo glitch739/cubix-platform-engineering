@@ -31,6 +31,8 @@ module "app_colors" {
   destroy_wait = "90s"
 
   depends_on = [
+    helm_release.argocd,
+    helm_release.argocd_projects,
     module.app_traefik,
     module.app_external_dns,
     module.app_cluster_issuer,
