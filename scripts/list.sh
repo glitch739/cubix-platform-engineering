@@ -6,11 +6,18 @@
 #   ./scripts/list.sh sbx > kimenetek/segedscript-sbx.txt 2>&1
 
 set -uo pipefail
-source "$(dirname "$0")/common.sh" "$1"
+
+ENV=${1:?Add meg a környezetet, pl. sbx}
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+NAME="project-x-$ENV"
+ZONE="project-x.$ENV.glitch739.az.cubix-pe.hu"
 
 run() { printf '\n$ %s\n' "$*"; "$@"; }
 
-tf_init
+az aks get-credentials -g "$NAME-aks" -n "$NAME" --overwrite-existing >/dev/null 2>&1
+kubelogin convert-kubeconfig -l azurecli
+terraform -chdir="$ROOT/terraform" init -input=false >/dev/null
+terraform -chdir="$ROOT/terraform" workspace select "$ENV" >/dev/null
 
 run az group list -o table
 run az aks list -o table
@@ -32,7 +39,8 @@ run az ad group list -o table
 run az role assignment list --all -o table
 
 # Terraform
-run terraform -chdir="$REPO_ROOT/terraform" state list
+run terraform -chdir="$ROOT/terraform" workspace list
+run terraform -chdir="$ROOT/terraform" state list
 
 # Elérés
-run curl -sSI "https://$APP_HOST"
+run curl -sSI "https://colors.$ZONE"

@@ -1,0 +1,18 @@
+# Környezetigénylés sablon
+#
+# Másold le envs/<env>.tfvars néven, töltsd ki az igénylő űrlap alapján,
+# és nyiss vele pull requestet. A plan a pull requestben lefut, a merge után
+# a pipeline létrehozza a környezetet.
+
+project_name = "<projekt>"  # az űrlap 'Projekt rövid neve' mezője
+env_name     = "<env>"      # = a fájl neve, pl. dev (kisbetű, szám, max. 8 karakter)
+expires      = "ÉÉÉÉ-HH-NN" # az űrlap időtartama alapján
+
+# Platformadminok Entra ID object ID-i (az igénylő és a csapat tagjai)
+additional_platform_admin_object_ids = [
+  "851a3167-429a-4b72-8cb4-a4118ce1f37f", # Szilágyi Gábor
+]
+
+# Csak indokolt esetben (az űrlap 'Várható terhelés / méret' mezője):
+# node_count   = 1
+# node_vm_size = "Standard_D2as_v5"

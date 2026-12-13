@@ -1,0 +1,191 @@
+# Terraform pipeline
+#
+# - pull request a main felé: fmt, validate és plan minden környezetre
+# - merge a mainre: ugyanez, majd apply pontosan a jóváhagyott plannel
+#
+# A környezetek az envs/*.tfvars fájlok, mindegyik egy Terraform workspace.
+# Új környezetet úgy igénylek, hogy pull requestben felveszek egy új tfvars fájlt.
+
+name: Terraform
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write # OIDC token az Azure-bejelentkezéshez (workload identity federation)
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+defaults:
+  run:
+    working-directory: terraform
+
+jobs:
+  environments:
+    name: Környezetek
+    runs-on: ubuntu-latest
+    outputs:
+      list: ${{ steps.list.outputs.list }}
+    steps:
+      - uses: actions/checkout@v5
+      - id: list
+        working-directory: .
+        run: |
+          list=$(ls envs/*.tfvars | xargs -n1 basename | sed 's/\.tfvars$//' | jq -R . | jq -cs .)
+          echo "Környezetek: $list"
+          echo "list=$list" >> "$GITHUB_OUTPUT"
+
+  plan:
+    name: Plan (${{ matrix.env }})
+    needs: environments
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: ${{ fromJSON(needs.environments.outputs.list) }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # A GitHub OIDC tokenje csak pár percig érvényes. Az összes szükséges
+      # tokent most kérem le, az Azure CLI kb. egy óráig a gyorsítótárból adja
+      # őket. Enélkül a hosszú AKS-létrehozás után a Graph- vagy AKS-token
+      # kérése már elhasalna.
+      - name: Tokenek előtöltése
+        working-directory: .
+        run: |
+          az account get-access-token --resource-type ms-graph -o none
+          az account get-access-token --resource https://storage.azure.com/ -o none
+          az account get-access-token --resource 6dae42f8-4368-4678-94ff-3960e28e3630 -o none
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - uses: azure/use-kubelogin@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          kubelogin-version: latest
+
+      - name: terraform fmt
+        run: terraform fmt -check -recursive
+
+      - name: terraform init
+        run: terraform init
+
+      - name: terraform workspace
+        run: terraform workspace select -or-create ${{ matrix.env }}
+
+      - name: terraform validate
+        run: terraform validate
+
+      - name: terraform plan
+        run: |
+          terraform plan -lock-timeout=10m -var-file=../envs/${{ matrix.env }}.tfvars -out=tfplan
+          {
+            echo "## Terraform plan – ${{ matrix.env }}"
+            echo '```'
+            terraform show -no-color tfplan | grep -E '^\s*# |^Plan:|^No changes' || true
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Plan mentése az applyhoz
+        if: github.event_name != 'pull_request'
+        run: tar -czf ../tfplan-${{ matrix.env }}.tgz tfplan .terraform.lock.hcl
+
+      - uses: actions/upload-artifact@v4
+        if: github.event_name != 'pull_request'
+        with:
+          name: tfplan-${{ matrix.env }}
+          path: tfplan-${{ matrix.env }}.tgz
+          retention-days: 1
+
+  # A rulesetben csak fix nevű check lehet kötelező, a mátrix jobok neve
+  # viszont környezetenként más. Ez a job összesíti őket.
+  plan-result:
+    name: Terraform Plan
+    needs: plan
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - working-directory: .
+        run: |
+          echo "A plan eredménye: ${{ needs.plan.result }}"
+          test "${{ needs.plan.result }}" = "success"
+
+  apply:
+    name: Apply (${{ matrix.env }})
+    needs: [environments, plan-result]
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        env: ${{ fromJSON(needs.environments.outputs.list) }}
+    concurrency:
+      group: terraform-${{ matrix.env }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Tokenek előtöltése
+        working-directory: .
+        run: |
+          az account get-access-token --resource-type ms-graph -o none
+          az account get-access-token --resource https://storage.azure.com/ -o none
+          az account get-access-token --resource 6dae42f8-4368-4678-94ff-3960e28e3630 -o none
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - uses: azure/use-kubelogin@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          kubelogin-version: latest
+
+      - uses: actions/download-artifact@v5
+        with:
+          name: tfplan-${{ matrix.env }}
+          path: .
+
+      - name: Plan kicsomagolása
+        run: tar -xzf ../tfplan-${{ matrix.env }}.tgz
+
+      - name: terraform init
+        run: terraform init
+
+      - name: terraform workspace
+        run: terraform workspace select ${{ matrix.env }}
+
+      - name: terraform apply
+        run: terraform apply -lock-timeout=10m tfplan
+
+      - name: Kimenetek
+        run: |
+          {
+            echo "## Terraform apply – ${{ matrix.env }}"
+            echo '```'
+            terraform output
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

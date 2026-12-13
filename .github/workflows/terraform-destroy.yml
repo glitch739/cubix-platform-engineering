@@ -1,0 +1,81 @@
+# Egy környezet lebontása, kézi indítással (Actions fül -> Terraform destroy).
+#
+# Csak akkor fut, ha a megerősítő mezőbe pontosan a környezet nevét írom.
+# A tfvars fájl a repóban marad, ezért a következő mainre merge újra
+# létrehozná a környezetet. Végleges megszüntetésnél a tfvars fájlt is
+# törlöm egy pull requestben.
+
+name: Terraform destroy
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: "A lebontandó környezet (az envs/<env>.tfvars neve)"
+        required: true
+      confirm:
+        description: "Megerősítés: írd be újra a környezet nevét"
+        required: true
+
+permissions:
+  id-token: write
+  contents: read
+
+env:
+  TF_IN_AUTOMATION: "true"
+  TF_INPUT: "false"
+
+defaults:
+  run:
+    working-directory: terraform
+
+jobs:
+  destroy:
+    name: Destroy (${{ inputs.env }})
+    if: inputs.env == inputs.confirm
+    runs-on: ubuntu-latest
+    concurrency:
+      group: terraform-${{ inputs.env }}
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Tokenek előtöltése
+        working-directory: .
+        run: |
+          az account get-access-token --resource-type ms-graph -o none
+          az account get-access-token --resource https://storage.azure.com/ -o none
+          az account get-access-token --resource 6dae42f8-4368-4678-94ff-3960e28e3630 -o none
+
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+
+      - uses: azure/use-kubelogin@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          kubelogin-version: latest
+
+      - name: terraform init
+        run: terraform init
+
+      - name: terraform workspace
+        run: terraform workspace select ${{ inputs.env }}
+
+      # Először az alkalmazást veszem le, hogy az ExternalDNS kitakarítsa a
+      # rekordjait, utána bontom le a többit.
+      - name: Alkalmazás eltávolítása
+        run: |
+          terraform apply -auto-approve -lock-timeout=10m \
+            -var-file=../envs/${{ inputs.env }}.tfvars -var demo_app_enabled=false
+          sleep 90
+
+      - name: terraform destroy
+        run: terraform destroy -auto-approve -lock-timeout=10m -var-file=../envs/${{ inputs.env }}.tfvars

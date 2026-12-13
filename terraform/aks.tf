@@ -6,6 +6,12 @@ variable "node_vm_size" {
   default     = "Standard_D2as_v5"
 }
 
+variable "node_count" {
+  description = "A system node pool node-jainak száma."
+  type        = number
+  default     = 1
+}
+
 variable "additional_platform_admin_object_ids" {
   description = "További platformadminok Entra ID object ID-i. A Terraformot futtató identitás mindig tag."
   type        = list(string)
@@ -33,7 +39,7 @@ resource "azurerm_kubernetes_cluster" "aks" {
 
   default_node_pool {
     name       = "system"
-    node_count = 1
+    node_count = var.node_count
     vm_size    = var.node_vm_size
   }
 
@@ -81,7 +87,7 @@ resource "azuread_group_member" "platform_admins" {
   member_object_id = each.key
 }
 
-# A jogot csak a csoport kapja, egyéni usernek nem osztok ki semmit.
+# A jogot a csoport kapja, egyéni usernek nem osztok ki semmit.
 resource "azurerm_role_assignment" "kube_admin" {
   scope                = azurerm_kubernetes_cluster.aks.id
   role_definition_name = "Azure Kubernetes Service RBAC Cluster Admin"
@@ -94,4 +100,26 @@ resource "azurerm_role_assignment" "kube_user" {
   role_definition_name = "Azure Kubernetes Service Cluster User Role"
   principal_id         = azuread_group.platform_admins.object_id
   principal_type       = "Group"
+}
+
+# Kivétel: a Terraformot futtató identitás közvetlenül is megkapja az admin
+# jogot. Egy frissen létrehozott csoporttagság csak percek múlva érvényesül,
+# a pipeline viszont ugyanabban a futásban már telepíteni akar a klaszterre.
+resource "azurerm_role_assignment" "kube_admin_runner" {
+  scope                = azurerm_kubernetes_cluster.aks.id
+  role_definition_name = "Azure Kubernetes Service RBAC Cluster Admin"
+  principal_id         = data.azurerm_client_config.current.object_id
+}
+
+# A szerepkörök néhány perc alatt lépnek életbe. A Helm-telepítések csak
+# ezután indulnak, különben 403-at kapnának.
+resource "time_sleep" "rbac_propagation" {
+  create_duration = "180s"
+
+  depends_on = [
+    azurerm_role_assignment.kube_admin,
+    azurerm_role_assignment.kube_user,
+    azurerm_role_assignment.kube_admin_runner,
+    azuread_group_member.platform_admins,
+  ]
 }

@@ -1,4 +1,4 @@
-# Közös bemenetek, névkonvenció és adatforrások.
+# Közös bemenetek, névkonvenció, adatforrások és a workspace-védelem.
 
 variable "subscription_id" {
   description = "Az Azure-előfizetés azonosítója."
@@ -12,12 +12,12 @@ variable "project_name" {
 }
 
 variable "env_name" {
-  description = "A környezet rövid neve: sbx vagy dev."
+  description = "A környezet rövid neve. Meg kell egyeznie a Terraform workspace nevével és az envs/<env>.tfvars fájl nevével."
   type        = string
 
   validation {
-    condition     = contains(["sbx", "dev"], var.env_name)
-    error_message = "Az env_name értéke sbx vagy dev lehet."
+    condition     = can(regex("^[a-z][a-z0-9]{1,7}$", var.env_name))
+    error_message = "Az env_name kisbetűvel kezdődjön, csak kisbetűt és számot tartalmazzon, legfeljebb 8 karakter."
   }
 }
 
@@ -43,5 +43,20 @@ locals {
   }
 }
 
-# Annak az identitásnak az adatai, amelynek a nevében a Terraform fut.
+# Annak az identitásnak az adatai, amelynek a nevében a Terraform fut
+# (helyben én, a pipeline-ban a github-repos managed identity).
 data "azurerm_client_config" "current" {}
+
+# Biztonsági zár: ha a workspace és a tfvars nem ugyanarra a környezetre
+# vonatkozik, a plan már az elején elhasal, így nem írhatom felül véletlenül
+# a másik környezetet.
+resource "terraform_data" "workspace_guard" {
+  input = var.env_name
+
+  lifecycle {
+    precondition {
+      condition     = terraform.workspace == var.env_name
+      error_message = "A workspace (${terraform.workspace}) nem egyezik a környezettel (${var.env_name}). Futtasd: terraform workspace select -or-create ${var.env_name}"
+    }
+  }
+}

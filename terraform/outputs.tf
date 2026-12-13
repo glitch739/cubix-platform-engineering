@@ -1,4 +1,4 @@
-# Kimenetek: ezeket használja a kézi Kubernetes-lépés és az átadó üzenet.
+# Kimenetek: ezek kerülnek a pipeline összefoglalójába és az átadó üzenetbe.
 
 output "aks_resource_group" {
   value = azurerm_resource_group.aks.name
@@ -36,6 +36,6 @@ output "external_dns_client_id" {
   value = azurerm_user_assigned_identity.external_dns.client_id
 }
 
-output "app_host" {
-  value = "colors.${azurerm_dns_zone.env.name}"
+output "app_url" {
+  value = "https://colors.${azurerm_dns_zone.env.name}"
 }
