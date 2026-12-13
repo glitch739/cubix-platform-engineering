@@ -9,3 +9,4 @@ crash.log
 
 # A Terraform által generált, gépspecifikus Helm-fájlok
 k8s/generated/
+.DS_Store
